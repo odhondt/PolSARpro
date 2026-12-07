@@ -81,10 +81,23 @@ def test_pol_synth_output(synthetic_poldata):
                 basis=basis,
             )
             var = "hh" if "hh" in ds.data_vars else "m11"
-            assert res.shape == (3,) + ds[var].shape
-            assert res.dims == ("band",) + tuple(ds.dims)
-            assert res.band.values.tolist() == ["red", "green", "blue"]
-            assert res.dtype == "float32"
+            assert isinstance(res, xr.Dataset)
+            assert list(res.data_vars) == ["red", "green", "blue"]
+            assert dict(res.sizes) == dict(ds.sizes)
+            assert set(res.coords) == set(ds.coords)
+            for name in ds.coords:
+                xr.testing.assert_identical(res.coords[name], ds.coords[name])
+            assert res.attrs == {
+                "poltype": "polarisation_synthesis",
+                "description": "Polarisation synthesis power channels.",
+                "basis": basis,
+                "phi": 17.0,
+                "tau": -11.0,
+            }
+            for channel in res.data_vars.values():
+                assert channel.shape == ds[var].shape
+                assert channel.dims == ds[var].dims
+                assert channel.dtype == np.float32
 
 
 @pytest.mark.parametrize(
@@ -110,8 +123,9 @@ def test_pol_synth_chunks(basis, expected):
 
     result = polarisation_synthesis(data, phi=0.0, tau=0.0, basis=basis)
 
-    assert result.chunks == ((1, 1, 1), (2, 2, 1), (3, 3, 1))
-    np.testing.assert_array_equal(result.compute().values[:, 0, 0], expected)
+    for channel, power in zip(result.data_vars.values(), expected):
+        assert channel.chunks == ((2, 2, 1), (3, 3, 1))
+        np.testing.assert_array_equal(channel.compute().values, power)
 
 
 def test_pol_synth_broadcast():
@@ -165,12 +179,8 @@ def test_signature_pixel(synthetic_poldata, geocoded):
     np.testing.assert_array_equal(result.tau, [-45.0, 0.0, 45.0])
     assert not result.phi.attrs
     assert not result.tau.attrs
-    np.testing.assert_allclose(
-        result.copol.sel(phi=0, tau=0), synthesis.sel(band="blue")
-    )
-    np.testing.assert_allclose(
-        result.xpol.sel(phi=0, tau=0), synthesis.sel(band="green")
-    )
+    np.testing.assert_allclose(result.copol.sel(phi=0, tau=0), synthesis.blue)
+    np.testing.assert_allclose(result.xpol.sel(phi=0, tau=0), synthesis.green)
     assert result.attrs["row"] == 3
     assert result.attrs["col"] == 5
 

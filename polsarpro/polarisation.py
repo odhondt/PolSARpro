@@ -127,7 +127,7 @@ def polarisation_synthesis(
     tau: float = 0.0,
     *,
     basis: Literal["pauli", "sinclair"] = "pauli",
-) -> xr.DataArray:
+) -> xr.Dataset:
     """Synthesize power channels for a rotated polarisation state.
 
     The input is converted to the Pauli coherency basis before applying a
@@ -145,16 +145,18 @@ def polarisation_synthesis(
             C-PolSARpro red, green, and blue channel assignment.
 
     Returns:
-        DataArray containing the raw power channels as ``float32`` values along
-        a ``band`` dimension labeled ``red``, ``green``, and ``blue``.
-        Coordinates and Dask laziness are preserved from the input.
+        Dataset containing ``red``, ``green``, and ``blue`` raw power variables
+        as ``float32`` values. Each variable retains the input's spatial
+        dimensions and coordinates. Dask laziness and spatial chunks are
+        preserved. Dataset attributes record the basis and angles in degrees.
 
     Notes:
         This function follows the angle signs and channel normalization of
         C-PolSARpro's ``polar_synt`` routine. At zero rotation, the Sinclair
         blue and red channels are HH and VV power, respectively, while green
-        is the reciprocal cross-polar power. The result can be displayed as an
-        RGB image with ``result.plot.imshow(rgb="band", robust=True)``.
+        is the reciprocal cross-polar power. For display, stack the channels
+        with ``rgb = result.to_array(dim="band")``, then use
+        ``rgb.plot.imshow(rgb="band", robust=True)``.
     """
     for name, angle in (("phi", phi), ("tau", tau)):
         if not isinstance(angle, Real):
@@ -191,12 +193,8 @@ def polarisation_synthesis(
         "phi": float(phi),
         "tau": float(tau),
     }
-    band = xr.IndexVariable("band", ["red", "green", "blue"])
-    return (
-        xr.concat((red, green, blue), dim=band)
-        .astype(np.float32, copy=False)
-        .rename("Polarisation synthesis")
-        .assign_attrs(attrs)
+    return xr.Dataset({"red": red, "green": green, "blue": blue}, attrs=attrs).astype(
+        np.float32, copy=False
     )
 
 
